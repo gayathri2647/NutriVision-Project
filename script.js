@@ -223,8 +223,37 @@ function setLoadingState(isLoading) {
 /* ── RENDER RESULTS ───────────────────────────────────────────────────── */
 
 function renderResults(data) {
-  const { food_name, confidence, serving_g, serving_source,
-    calories, protein, fat, carbs, fiber } = data;
+  const { not_detected, food_name, confidence, serving_g, serving_source,
+    calories, protein, fat, carbs, fiber, health_status } = data;
+
+  // ── NOT DETECTED ─────────────────────────────────────────────
+  // Confidence was below 50% — render a rejection card instead.
+  if (not_detected) {
+    dom.resultImg.src = state.previewURL || dom.previewImg.src;
+    dom.resultImg.alt = 'Non-food image';
+    dom.resultFoodName.textContent = '⚠️ Not Detected';
+    dom.resultConfidence.textContent =
+      `Model confidence: ${(confidence * 100).toFixed(1)}% (below 50% threshold)`;
+    dom.resultServing.textContent = '';
+
+    // Health badge → show rejection status
+    dom.healthBadge.textContent = '❌ ' + (health_status || 'Invalid Image – Please upload a food image');
+    dom.healthBadge.className = 'health-badge health-badge--rejected';
+
+    // Clear all macro values and bars
+    dom.valCalories.textContent = '—'; dom.valProtein.textContent = '—';
+    dom.valFat.textContent = '—'; dom.valCarbs.textContent = '—';
+    dom.valFiber.textContent = '—';
+    ['barCalories', 'barProtein', 'barFat', 'barCarbs', 'barFiber'].forEach(id => {
+      dom[id].style.width = '0%';
+    });
+
+    dom.resultsSection.hidden = false;
+    dom.resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;   // skip nutrition lookup and daily tracker
+  }
+
+  // ── VALID FOOD DETECTED ───────────────────────────────────────
 
   dom.resultImg.src = state.previewURL || dom.previewImg.src;
   dom.resultImg.alt = `Analyzed food: ${food_name}`;

@@ -78,6 +78,11 @@ print("(First run downloads ~344 MB — subsequent runs load from cache)")
 CLASSIFIER = pipeline("image-classification", model="nateraw/food", top_k=1)
 print("Model loaded. Ready.\n")
 
+# ── Confidence threshold ───────────────────────────────────────────────────
+# Predictions below this score are treated as "not a food image".
+# Raise this value (e.g. 0.65) for stricter detection.
+CONFIDENCE_THRESHOLD = 0.40
+
 # ── Flask app ──────────────────────────────────────────────────────────────
 app = Flask(__name__)
 # Allow file:// and any localhost origin so the browser can POST from index.html
@@ -98,6 +103,26 @@ def get_serving(key: str) -> tuple:
     return 100.0, "default (100 g)"
 
 
+def not_detected_result(confidence: float) -> dict:
+    """
+    Returned when the model confidence is below CONFIDENCE_THRESHOLD.
+    The frontend uses the 'not_detected' flag to render a rejection card.
+    """
+    return {
+        "not_detected":   True,
+        "food_name":      "Not Detected",
+        "confidence":     round(confidence, 4),
+        "serving_g":      0,
+        "serving_source": "",
+        "calories":       0,
+        "protein":        0,
+        "fat":            0,
+        "carbs":          0,
+        "fiber":          0,
+        "health_status":  "Invalid Image – Please upload a clear food image",
+    }
+
+
 def build_result(label: str, confidence: float) -> dict:
     """Map a predicted food label to the full nutrition JSON the frontend expects."""
     key       = normalize_key(label)
@@ -105,10 +130,12 @@ def build_result(label: str, confidence: float) -> dict:
     serving_g, serving_source = get_serving(key)
 
     base = {
+        "not_detected":   False,
         "food_name":      label.replace("_", " ").title(),
         "confidence":     round(confidence, 4),
         "serving_g":      serving_g,
         "serving_source": serving_source,
+        "health_status":  "",
     }
 
     if nutrition:
@@ -163,9 +190,16 @@ def analyze():
         print(f"Inference error: {exc}")
         return jsonify({"error": "Model inference failed", "detail": str(exc)}), 500
 
-    # ── Build response ────────────────────────────────────────────────────
+    # ── Confidence threshold check ─────────────────────────────────────────
+    # Low-confidence predictions (< 50%) are most likely non-food images.
+    if confidence < CONFIDENCE_THRESHOLD:
+        result = not_detected_result(confidence)
+        print(f"  ✗ Rejected ({confidence*100:.1f}% < {CONFIDENCE_THRESHOLD*100:.0f}% threshold)")
+        return jsonify(result)
+
+    # ── Build and return full nutrition result ────────────────────────────
     result = build_result(label, confidence)
-    print(f"  → {result['food_name']}  ({confidence*100:.1f}%)")
+    print(f"  ✓ {result['food_name']}  ({confidence*100:.1f}%)")
     return jsonify(result)
 
 
