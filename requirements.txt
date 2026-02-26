@@ -1,0 +1,12 @@
+# Core Python CLI dependencies
+transformers>=4.35.0
+torch>=2.4.0
+Pillow>=9.0.0
+
+# Flask backend (app.py)
+flask>=3.0.0
+flask-cors>=4.0.0
+
+# TensorFlow for classification_model.h5
+tensorflow>=2.13.0
+numpy>=1.24.0

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description"
+    content="NutriVision – AI-powered food recognition and nutrition analysis. Upload a meal photo and get instant calorie and macro breakdowns." />
+  <title>NutriVision – AI Food Nutrition Analyzer</title>
+
+  <!-- Google Fonts: Inter for clean, modern typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+
+  <!-- Main stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <!-- ── HEADER ─────────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="container header__inner">
+      <a href="#" class="logo" aria-label="NutriVision home">
+        <span class="logo__icon" aria-hidden="true">🥗</span>
+        <span class="logo__text">Nutri<strong>Vision</strong></span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="#upload-section" class="nav__link">Analyze</a>
+        <a href="#daily-summary" class="nav__link">Daily Log</a>
+        <a href="#about" class="nav__link">About</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ── HERO ──────────────────────────────────────────────────────────── -->
+  <section class="hero" aria-labelledby="hero-heading">
+    <div class="container hero__inner">
+      <div class="hero__badge">✨ Powered by AI Vision</div>
+      <h1 id="hero-heading" class="hero__title">
+        Know What's<br /><span class="hero__highlight">On Your Plate</span>
+      </h1>
+      <p class="hero__subtitle">
+        Upload any food photo and get an instant breakdown of calories,
+        protein, fat, and a personalised health rating — in seconds.
+      </p>
+      <a href="#upload-section" class="btn btn--primary btn--lg">
+        Start Analyzing
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14M12 5l7 7-7 7" />
+        </svg>
+      </a>
+    </div>
+    <div class="hero__blob hero__blob--1" aria-hidden="true"></div>
+    <div class="hero__blob hero__blob--2" aria-hidden="true"></div>
+  </section>
+
+  <!-- ── MAIN ──────────────────────────────────────────────────────────── -->
+  <main class="main container">
+
+    <!-- UPLOAD SECTION -->
+    <section id="upload-section" class="section" aria-labelledby="upload-heading">
+      <div class="section__header">
+        <span class="section__tag">Step 1</span>
+        <h2 id="upload-heading" class="section__title">Upload Your Meal Photo</h2>
+        <p class="section__subtitle">Supports JPG, PNG, WEBP — max 10 MB</p>
+      </div>
+
+      <div id="drop-zone" class="drop-zone" role="button" tabindex="0"
+        aria-label="Drag and drop your food image here, or click to browse" aria-describedby="drop-zone-hint">
+
+        <!-- Empty prompt -->
+        <div class="drop-zone__prompt" id="drop-prompt">
+          <div class="drop-zone__icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 16 12 12 8 16"></polyline>
+              <line x1="12" y1="12" x2="12" y2="21"></line>
+              <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+            </svg>
+          </div>
+          <p class="drop-zone__title">Drag &amp; Drop your food image here</p>
+          <p class="drop-zone__subtitle" id="drop-zone-hint">or click the button below to browse your files</p>
+          <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" aria-label="Browse food image"
+            hidden />
+          <button type="button" class="btn btn--outline" id="browse-btn" aria-controls="file-input">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            Browse Files
+          </button>
+        </div>
+
+        <!-- Image preview -->
+        <div class="drop-zone__preview" id="preview-container" hidden>
+          <img id="preview-img" src="" alt="Selected food image preview" class="drop-zone__preview-img" />
+          <div class="drop-zone__preview-overlay">
+            <button type="button" class="btn btn--ghost btn--sm" id="change-img-btn" aria-label="Change image">
+              ✎ Change Image
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="upload-actions">
+        <button type="button" id="analyze-btn" class="btn btn--primary btn--lg" disabled
+          aria-label="Analyze the uploaded food image">
+          <span id="analyze-btn-text">Analyze Food</span>
+          <span class="spinner" id="analyze-spinner" aria-hidden="true" hidden></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- RESULTS SECTION -->
+    <section id="results-section" class="section results-section" aria-labelledby="results-heading" hidden>
+      <div class="section__header">
+        <span class="section__tag">Step 2</span>
+        <h2 id="results-heading" class="section__title">Analysis Results</h2>
+        <p class="section__subtitle">Here's what our AI detected in your meal</p>
+      </div>
+
+      <div class="results-grid">
+        <!-- Food image card -->
+        <div class="card card--image" id="result-image-card">
+          <img id="result-img" src="" alt="Analyzed food" class="result-img" />
+          <div class="card__footer">
+            <div class="card__food-info">
+              <h3 class="card__food-name" id="result-food-name">—</h3>
+              <span class="health-badge" id="health-badge"></span>
+            </div>
+            <p class="card__confidence" id="result-confidence"></p>
+          </div>
+        </div>
+
+        <!-- Nutrition card -->
+        <div class="card card--nutrition" id="result-nutrition-card">
+          <h3 class="card__title">Nutritional Breakdown</h3>
+          <p class="card__serving" id="result-serving"></p>
+
+          <div class="macro-list" role="list">
+            <div class="macro-item" role="listitem">
+              <div class="macro-item__header">
+                <span class="macro-item__icon" aria-hidden="true">🔥</span>
+                <span class="macro-item__label">Calories</span>
+                <span class="macro-item__value" id="val-calories">— kcal</span>
+              </div>
+              <div class="progress-bar" role="progressbar" aria-labelledby="val-calories">
+                <div class="progress-bar__fill progress-bar__fill--calories" id="bar-calories" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="macro-item" role="listitem">
+              <div class="macro-item__header">
+                <span class="macro-item__icon" aria-hidden="true">💪</span>
+                <span class="macro-item__label">Protein</span>
+                <span class="macro-item__value" id="val-protein">— g</span>
+              </div>
+              <div class="progress-bar" role="progressbar" aria-labelledby="val-protein">
+                <div class="progress-bar__fill progress-bar__fill--protein" id="bar-protein" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="macro-item" role="listitem">
+              <div class="macro-item__header">
+                <span class="macro-item__icon" aria-hidden="true">🥑</span>
+                <span class="macro-item__label">Fat</span>
+                <span class="macro-item__value" id="val-fat">— g</span>
+              </div>
+              <div class="progress-bar" role="progressbar" aria-labelledby="val-fat">
+                <div class="progress-bar__fill progress-bar__fill--fat" id="bar-fat" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="macro-item" role="listitem">
+              <div class="macro-item__header">
+                <span class="macro-item__icon" aria-hidden="true">🌾</span>
+                <span class="macro-item__label">Carbs</span>
+                <span class="macro-item__value" id="val-carbs">— g</span>
+              </div>
+              <div class="progress-bar" role="progressbar" aria-labelledby="val-carbs">
+                <div class="progress-bar__fill progress-bar__fill--carbs" id="bar-carbs" style="width:0%"></div>
+              </div>
+            </div>
+            <div class="macro-item" role="listitem">
+              <div class="macro-item__header">
+                <span class="macro-item__icon" aria-hidden="true">🌿</span>
+                <span class="macro-item__label">Fiber</span>
+                <span class="macro-item__value" id="val-fiber">— g</span>
+              </div>
+              <div class="progress-bar" role="progressbar" aria-labelledby="val-fiber">
+                <div class="progress-bar__fill progress-bar__fill--fiber" id="bar-fiber" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn--outline btn--full mt-lg" id="reset-btn">
+            🔄 Analyze Another Food
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- DAILY SUMMARY -->
+    <section id="daily-summary" class="section daily-summary" aria-labelledby="daily-heading">
+      <div class="section__header">
+        <span class="section__tag">Daily Log</span>
+        <h2 id="daily-heading" class="section__title">Today's Intake Summary</h2>
+        <p class="section__subtitle">Tracks all meals analyzed this session</p>
+      </div>
+      <div class="summary-grid" role="list">
+        <div class="summary-card" role="listitem">
+          <span class="summary-card__icon" aria-hidden="true">🔥</span>
+          <div>
+            <p class="summary-card__label">Total Calories</p>
+            <p class="summary-card__value" id="daily-calories">0 kcal</p>
+            <p class="summary-card__goal">Goal: 2000 kcal</p>
+          </div>
+        </div>
+        <div class="summary-card" role="listitem">
+          <span class="summary-card__icon" aria-hidden="true">💪</span>
+          <div>
+            <p class="summary-card__label">Total Protein</p>
+            <p class="summary-card__value" id="daily-protein">0 g</p>
+            <p class="summary-card__goal">Goal: 50 g</p>
+          </div>
+        </div>
+        <div class="summary-card" role="listitem">
+          <span class="summary-card__icon" aria-hidden="true">🥑</span>
+          <div>
+            <p class="summary-card__label">Total Fat</p>
+            <p class="summary-card__value" id="daily-fat">0 g</p>
+            <p class="summary-card__goal">Goal: 70 g</p>
+          </div>
+        </div>
+        <div class="summary-card" role="listitem">
+          <span class="summary-card__icon" aria-hidden="true">🍽️</span>
+          <div>
+            <p class="summary-card__label">Meals Analyzed</p>
+            <p class="summary-card__value" id="daily-meals">0</p>
+            <p class="summary-card__goal">Today's log</p>
+          </div>
+        </div>
+      </div>
+      <div class="daily-bars">
+        <div class="daily-bar-item">
+          <div class="daily-bar-item__header"><span>Calories</span><span id="daily-cal-pct">0%</span></div>
+          <div class="progress-bar">
+            <div class="progress-bar__fill progress-bar__fill--calories" id="daily-bar-cal" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="daily-bar-item">
+          <div class="daily-bar-item__header"><span>Protein</span><span id="daily-pro-pct">0%</span></div>
+          <div class="progress-bar">
+            <div class="progress-bar__fill progress-bar__fill--protein" id="daily-bar-pro" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="daily-bar-item">
+          <div class="daily-bar-item__header"><span>Fat</span><span id="daily-fat-pct">0%</span></div>
+          <div class="progress-bar">
+            <div class="progress-bar__fill progress-bar__fill--fat" id="daily-bar-fat" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about" class="section about-section" aria-labelledby="about-heading">
+      <div class="section__header">
+        <span class="section__tag">About</span>
+        <h2 id="about-heading" class="section__title">How NutriVision Works</h2>
+      </div>
+      <div class="how-grid">
+        <div class="how-card">
+          <div class="how-card__num">01</div>
+          <h3 class="how-card__title">Upload</h3>
+          <p class="how-card__desc">Drag or select any food photo from your device.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-card__num">02</div>
+          <h3 class="how-card__title">Analyze</h3>
+          <p class="how-card__desc">Our EfficientNet AI identifies the dish across 101 food categories.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-card__num">03</div>
+          <h3 class="how-card__title">Understand</h3>
+          <p class="how-card__desc">Get a full macro breakdown and a health rating in real time.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── FOOTER ─────────────────────────────────────────────────────────── -->
+  <footer class="footer">
+    <div class="container footer__inner">
+      <p class="footer__copy">© 2026 NutriVision · AI Food Nutrition Analyzer</p>
+      <p class="footer__note">Nutritional values are estimates. Consult a dietitian for medical advice.</p>
+    </div>
+  </footer>
+
+  <!-- ── TOAST ──────────────────────────────────────────────────────────── -->
+  <div id="toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true" hidden>
+    <span id="toast-msg"></span>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
