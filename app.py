@@ -2,71 +2,31 @@
 NutriVision – app.py
 ────────────────────────────────────────────────────────────────────────────
 Flask backend that:
-  1. Loads classification_model.h5 (Keras/TensorFlow, EfficientNet, 101 classes)
-  2. Accepts POST /analyze with a food image (multipart/form-data, field: "image")
-  3. Pre-processes the image → 224×224, normalises to [0,1]
-  4. Runs model.predict() → maps class index → food label (Food-101 alphabetical order)
-  5. Looks up nutrition from nutritional_database.json
-  6. Applies per-food standard serving sizes
-  7. Returns JSON matched to what script.js / the frontend expects
-────────────────────────────────────────────────────────────────────────────
-Start with:
+  1. Loads the nateraw/food ViT model via HuggingFace Transformers
+     (same model used by test.py — cached after first download)
+  2. Accepts  POST /analyze  with a food image (field: "image")
+  3. Pre-processes the image and runs classification (101 Food-101 categories)
+  4. Looks up nutrition from nutritional_database.json
+  5. Returns JSON matched to what the frontend (script.js) expects
+
+Start:
     python app.py
 Then open index.html in your browser.
+────────────────────────────────────────────────────────────────────────────
 """
 
 import json
 import os
 import io
-import numpy as np
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from PIL import Image
+from transformers import pipeline
 
-# ── TensorFlow / Keras ────────────────────────────────────────────────────
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"   # suppress TF info/warning logs
-import tensorflow as tf
-from tensorflow import keras
-
-# ─────────────────────────────────────────────────────────────────────────
-# CONFIG
-# ─────────────────────────────────────────────────────────────────────────
-BASE_DIR    = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH  = os.path.join(BASE_DIR, "classification_model.h5")
-DB_PATH     = os.path.join(BASE_DIR, "nutritional_database.json")
-IMAGE_SIZE  = (224, 224)   # matches config.json
-HOST        = "0.0.0.0"
-PORT        = 5000
-
-# ─────────────────────────────────────────────────────────────────────────
-# FOOD-101 CLASS LABELS (alphabetically sorted — same order used by the
-# Food-101 dataset and Keras ImageDataGenerator with sort=True)
-# These must exactly match the ordering used when the .h5 model was trained.
-# ─────────────────────────────────────────────────────────────────────────
-CLASS_LABELS = [
-    "apple_pie", "baby_back_ribs", "baklava", "beef_carpaccio", "beef_tartare",
-    "beet_salad", "beignets", "bibimbap", "bread_pudding", "breakfast_burrito",
-    "bruschetta", "caesar_salad", "cannoli", "caprese_salad", "cappuccino",
-    "carrot_cake", "ceviche", "cheesecake", "cheese_plate", "chicken_curry",
-    "chicken_quesadilla", "chicken_wings", "chocolate_cake", "chocolate_mousse",
-    "churros", "clam_chowder", "club_sandwich", "crab_cakes", "creme_brulee",
-    "croque_madame", "cup_cakes", "deviled_eggs", "donuts", "dumplings",
-    "eggs_benedict", "escargots", "falafel", "filet_mignon", "fish_and_chips",
-    "foie_gras", "french_fries", "french_onion_soup", "french_toast",
-    "fried_calamari", "fried_rice", "frozen_yogurt", "garlic_bread", "gnocchi",
-    "greek_salad", "grilled_cheese_sandwich", "grilled_salmon", "guacamole",
-    "gyoza", "hamburger", "hot_and_sour_soup", "hot_dog", "huevos_rancheros",
-    "hummus", "ice_cream", "lasagna", "lobster_bisque", "lobster_roll_sandwich",
-    "macaroni_and_cheese", "macarons", "miso_soup", "mussels", "nachos",
-    "omelette", "onion_rings", "oysters", "pad_thai", "paella", "pancakes",
-    "panna_cotta", "peking_duck", "pho", "pizza", "pork_chop", "poutine",
-    "prime_rib", "pulled_pork_sandwich", "ramen", "ravioli", "red_velvet_cake",
-    "risotto", "samosa", "sashimi", "scallops", "seaweed_salad",
-    "shrimp_and_grits", "spaghetti_bolognese", "spaghetti_carbonara",
-    "spring_rolls", "steak", "strawberry_shortcake", "sushi", "tacos",
-    "takoyaki", "tiramisu", "tuna_tartare", "waffles",
-]
+# ── Paths ─────────────────────────────────────────────────────────────────
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH  = os.path.join(BASE_DIR, "nutritional_database.json")
 
 # ── Standard serving sizes per food (grams) ───────────────────────────────
 STANDARD_SERVING_G = {
@@ -106,135 +66,111 @@ STANDARD_SERVING_G = {
     "tuna_tartare": 120,      "waffles": 180,
 }
 
-# ─────────────────────────────────────────────────────────────────────────
-# STARTUP: load model + nutrition database once
-# ─────────────────────────────────────────────────────────────────────────
+# ── Load nutrition database ────────────────────────────────────────────────
 print("Loading nutritional database…")
 with open(DB_PATH, "r") as f:
     NUTRITION_DB = json.load(f)
 
-print(f"Loading model from {MODEL_PATH} …")
-MODEL = keras.models.load_model(MODEL_PATH)
-print("Model loaded. Ready to serve requests.\n")
+# ── Load food classifier (nateraw/food — ViT fine-tuned on Food-101) ───────
+# Model is ~344 MB and cached after the first download in ~/.cache/huggingface
+print("Loading food classification model (nateraw/food)…")
+print("(First run downloads ~344 MB — subsequent runs load from cache)")
+CLASSIFIER = pipeline("image-classification", model="nateraw/food", top_k=1)
+print("Model loaded. Ready.\n")
 
-# ─────────────────────────────────────────────────────────────────────────
-# FLASK APP
-# ─────────────────────────────────────────────────────────────────────────
+# ── Flask app ──────────────────────────────────────────────────────────────
 app = Flask(__name__)
-
-# Allow requests from any origin (needed when the frontend is opened as a
-# local file:// URL, which sends origin: null)
+# Allow file:// and any localhost origin so the browser can POST from index.html
 CORS(app, resources={r"/*": {"origins": "*"}})
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────
+# ── Helpers ────────────────────────────────────────────────────────────────
 
-def preprocess_image(file_bytes: bytes) -> np.ndarray:
-    """
-    Load image from bytes, resize to 224×224, normalise to [0,1],
-    and expand to batch shape (1, 224, 224, 3).
-    """
-    img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
-    img = img.resize(IMAGE_SIZE, Image.LANCZOS)
-    arr = np.array(img, dtype=np.float32) / 255.0
-    return np.expand_dims(arr, axis=0)
+def normalize_key(label: str) -> str:
+    """'Beef Tartare' → 'beef_tartare'"""
+    return label.lower().replace(" ", "_").replace("-", "_")
 
 
-def get_serving(label: str) -> tuple:
-    """Return (serving_grams, source_string)."""
-    if label in STANDARD_SERVING_G:
-        return STANDARD_SERVING_G[label], "standard serving estimate"
+def get_serving(key: str) -> tuple:
+    """Return (grams, source_string)."""
+    if key in STANDARD_SERVING_G:
+        return STANDARD_SERVING_G[key], "standard serving estimate"
     return 100.0, "default (100 g)"
 
 
 def build_result(label: str, confidence: float) -> dict:
-    """
-    Given a predicted food label and confidence score,
-    look up nutrition and return the JSON dict the frontend expects.
-    """
-    nutrition = NUTRITION_DB.get(label)
-    serving_g, serving_source = get_serving(label)
+    """Map a predicted food label to the full nutrition JSON the frontend expects."""
+    key       = normalize_key(label)
+    nutrition = NUTRITION_DB.get(key)
+    serving_g, serving_source = get_serving(key)
+
+    base = {
+        "food_name":      label.replace("_", " ").title(),
+        "confidence":     round(confidence, 4),
+        "serving_g":      serving_g,
+        "serving_source": serving_source,
+    }
 
     if nutrition:
         scale = serving_g / 100.0
-        return {
-            "food_name":      label.replace("_", " ").title(),
-            "confidence":     round(float(confidence), 4),
-            "serving_g":      serving_g,
-            "serving_source": serving_source,
-            "calories":       round(nutrition["calories_per_100g"] * scale, 1),
-            "protein":        round(nutrition["protein_per_100g"]  * scale, 1),
-            "fat":            round(nutrition["fat_per_100g"]      * scale, 1),
-            "carbs":          round(nutrition["carbs_per_100g"]    * scale, 1),
-            "fiber":          round(nutrition["fiber_per_100g"]    * scale, 1),
-        }
+        base.update({
+            "calories": round(nutrition["calories_per_100g"] * scale, 1),
+            "protein":  round(nutrition["protein_per_100g"]  * scale, 1),
+            "fat":      round(nutrition["fat_per_100g"]      * scale, 1),
+            "carbs":    round(nutrition["carbs_per_100g"]    * scale, 1),
+            "fiber":    round(nutrition["fiber_per_100g"]    * scale, 1),
+        })
     else:
-        # Nutrition not found — return zeros so the frontend still renders
-        return {
-            "food_name":      label.replace("_", " ").title(),
-            "confidence":     round(float(confidence), 4),
-            "serving_g":      100,
-            "serving_source": "unknown",
-            "calories": 0, "protein": 0, "fat": 0, "carbs": 0, "fiber": 0,
-        }
+        base.update({"calories": 0, "protein": 0, "fat": 0, "carbs": 0, "fiber": 0})
+
+    return base
 
 
-# ── Routes ────────────────────────────────────────────────────────────────
+# ── Routes ─────────────────────────────────────────────────────────────────
 
 @app.route("/", methods=["GET"])
-def index():
-    """Health-check endpoint."""
-    return jsonify({"status": "NutriVision API is running", "version": "1.0.0"})
+def health():
+    return jsonify({"status": "NutriVision API running", "model": "nateraw/food"})
 
 
 @app.route("/analyze", methods=["POST"])
 def analyze():
     """
-    Accept a food image and return nutrition data.
-
-    Request:  POST multipart/form-data
-              field: "image" (JPG / PNG / WEBP)
-
-    Response: JSON  { food_name, confidence, serving_g, serving_source,
-                      calories, protein, fat, carbs, fiber }
+    POST multipart/form-data  { image: <file> }
+    → JSON  { food_name, confidence, serving_g, serving_source,
+               calories, protein, fat, carbs, fiber }
     """
-    # ── Validate input ────────────────────────────────────────────────────
+    # ── Validate ──────────────────────────────────────────────────────────
     if "image" not in request.files:
-        return jsonify({"error": "No image field in request"}), 400
+        return jsonify({"error": "No 'image' field in request"}), 400
 
     file = request.files["image"]
-    if file.filename == "":
+    if not file.filename:
         return jsonify({"error": "Empty filename"}), 400
 
-    allowed = {"image/jpeg", "image/png", "image/webp"}
-    if file.content_type not in allowed:
-        return jsonify({"error": f"Unsupported file type: {file.content_type}"}), 415
-
-    # ── Pre-process & predict ─────────────────────────────────────────────
+    # ── Read & classify ───────────────────────────────────────────────────
     try:
-        file_bytes = file.read()
-        img_array  = preprocess_image(file_bytes)
+        img_bytes = file.read()
+        img       = Image.open(io.BytesIO(img_bytes)).convert("RGB")
 
-        predictions = MODEL.predict(img_array, verbose=0)[0]   # shape: (101,)
-
-        # Top-1 prediction
-        top_idx    = int(np.argmax(predictions))
-        confidence = float(predictions[top_idx])
-        label      = CLASS_LABELS[top_idx]
+        # HuggingFace pipeline accepts a PIL Image directly
+        predictions = CLASSIFIER(img)           # returns [{"label": ..., "score": ...}]
+        top         = predictions[0]
+        label       = top["label"]              # e.g. "pizza"
+        confidence  = float(top["score"])
 
     except Exception as exc:
-        print(f"Prediction error: {exc}")
+        print(f"Inference error: {exc}")
         return jsonify({"error": "Model inference failed", "detail": str(exc)}), 500
 
-    # ── Build and return result ───────────────────────────────────────────
+    # ── Build response ────────────────────────────────────────────────────
     result = build_result(label, confidence)
-    print(f"  → Predicted: {result['food_name']}  ({confidence*100:.1f}%)")
+    print(f"  → {result['food_name']}  ({confidence*100:.1f}%)")
     return jsonify(result)
 
 
-# ─────────────────────────────────────────────────────────────────────────
-# ENTRY POINT
-# ─────────────────────────────────────────────────────────────────────────
+# ── Entry point ────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    print(f"Starting NutriVision API on http://{HOST}:{PORT}")
-    app.run(host=HOST, port=PORT, debug=False)
+    print("Starting NutriVision Flask API on http://127.0.0.1:5000")
+    print("Open index.html in your browser while this is running.\n")
+    app.run(host="0.0.0.0", port=5000, debug=False)
